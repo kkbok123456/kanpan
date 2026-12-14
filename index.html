@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>行情看盤</title>
+<meta name="claude:search" content="A TradingView-style market charting app for phones: candlestick charts with timeframes, moving averages, Bollinger bands, volume, MACD, RSI and KD, a watchlist of crypto, Taiwan and US stocks, and trendline, ray and horizontal-line drawing tools, and a settings screen for API keys. Dark aluminium-and-black terminal look with an orange accent. Prices are simulated inside Claude; when self-hosted, crypto streams from Binance, Taiwan stocks from Fugle and US stocks from Finnhub. CSV import supported.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--pan:light-dark(#f7f7f8,#1b1c1f);--ink:light-dark(#121316,#e7e8ea);--mut:light-dark(#5d616a,#8b909a);--line:light-dark(#d2d4d8,#2a2c31);--acc:#ff4f00;--up:#f23645;--dn:#089981}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.4 Geist,"PingFang TC","Noto Sans TC",system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
+button,select,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:12px;padding:6px 12px;background:var(--pan);border-bottom:1px solid var(--line)}
+#symBtn{display:flex;flex-direction:column;align-items:flex-start;min-height:48px;justify-content:center;text-align:start;padding:0 4px}
+#symBtn b{font-size:20px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:6px}
+#symBtn b svg{width:14px;height:14px;opacity:.6}
+#symName{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#symName .live{color:var(--acc)}
+.q{margin-inline-start:auto;text-align:end;display:flex;flex-direction:column;align-items:flex-end;flex:none}
+#px{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.15}
+#chg{font-size:14px;font-variant-numeric:tabular-nums}
+</style>
+<header class="top">
+  <button id="symBtn" aria-label="開啟自選清單"><b><span id="symId">BTCUSDT</span><svg viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></b><span id="symName"></span></button>
+  <div class="q"><span id="px"></span><span id="chg"></span></div>
+</header>
+
+<style>
+.bar{display:flex;gap:2px;align-items:center;padding:2px 6px;overflow-x:auto;scrollbar-width:none;background:var(--pan);border-bottom:1px solid var(--line)}
+.bar::-webkit-scrollbar{display:none}
+.bar button,.bar label{flex:none;min-height:44px;min-width:40px;padding:0 10px;border-radius:8px;font-size:14px;color:var(--mut);display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.bar button[aria-pressed=true]{color:var(--ink);background:var(--line)}
+.bar .tool[aria-pressed=true]{color:#fff;background:var(--acc)}
+.bar svg{width:20px;height:20px}
+.sep{flex:none;width:1px;height:22px;background:var(--line);margin:0 4px}
+#del{color:var(--acc)}
+</style>
+<nav class="bar" aria-label="工具列">
+  <span id="tfs" style="display:contents"></span>
+  <span class="sep"></span>
+  <button id="indBtn" aria-label="指標與設定"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 15l5-6 4 3 7-9"/><path d="M2 18h16"/></svg>指標</button>
+  <span class="sep"></span>
+  <button class="tool" data-tool="trend" aria-pressed="false" aria-label="趨勢線" title="趨勢線"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16L16 4"/><circle cx="4" cy="16" r="2" fill="currentColor"/><circle cx="16" cy="4" r="2" fill="currentColor"/></svg></button>
+  <button class="tool" data-tool="ray" aria-pressed="false" aria-label="射線" title="射線"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16L19 1"/><circle cx="4" cy="16" r="2" fill="currentColor"/><circle cx="11" cy="9" r="2" fill="currentColor"/></svg></button>
+  <button class="tool" data-tool="h" aria-pressed="false" aria-label="水平線" title="水平線"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 10h18"/><circle cx="10" cy="10" r="2" fill="currentColor"/></svg></button>
+  <button id="undo" aria-label="復原上一條線" title="復原"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 4L3 8l4 4"/><path d="M3 8h9a5 5 0 010 10H8"/></svg></button>
+  <button id="del" hidden aria-label="刪除選取的線">刪除線</button>
+  <button id="clr" aria-label="清除全部畫線">清除</button>
+  <span class="sep"></span>
+  <label aria-label="匯入 CSV 資料">匯入<input id="csv" type="file" accept=".csv,.txt,text/csv" hidden></label>
+  <button id="setBtn" aria-label="資料來源設定"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9L16 16M4 16l2.1-2.1M13.9 6.1L16 4"/></svg>設定</button>
+</nav>
+
+<style>
+.wrap{flex:1;display:flex;min-height:0}
+.chart{position:relative;flex:1;min-height:0;background:var(--bg)}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.leg{position:absolute;left:8px;right:72px;pointer-events:none;font-size:13px;line-height:1.5;color:var(--mut);font-variant-numeric:tabular-nums}
+.leg div{display:flex;flex-wrap:wrap;column-gap:10px}
+.leg span{white-space:nowrap}.leg i{font-style:normal;margin-left:3px}
+#leg{top:4px}
+</style>
+<main class="wrap">
+  <section class="chart" aria-label="K線圖">
+    <canvas id="cv"></canvas>
+    <div id="leg" class="leg"></div>
+    <div id="leg2" class="leg"></div>
+  </section>
+
+<style>
+#watch{width:330px;border-inline-start:1px solid var(--line);background:var(--pan);display:flex;flex-direction:column}
+@media(max-width:899px){#watch{position:fixed;left:0;right:0;bottom:0;width:auto;height:75dvh;border:0;border-radius:16px 16px 0 0;box-shadow:0 -10px 40px #0007;transform:translateY(105%);transition:transform .25s;z-index:10}#watch.open{transform:none}}
+@media(min-width:900px){#wClose{display:none}}
+.wh{display:flex;align-items:center;gap:8px;padding:10px 10px 4px 16px}
+.wh h2{font-size:18px;margin:0;font-weight:600;flex:1}
+.wh button{min-height:44px;padding:0 12px;border-radius:8px;color:var(--mut);font-size:14px}
+.wh button[aria-pressed=true]{color:var(--acc)}
+.tabs{display:flex;gap:4px;padding:2px 10px 8px;overflow-x:auto}
+.tabs button{flex:none;min-height:36px;padding:0 14px;border-radius:999px;color:var(--mut);font-size:14px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--pan)}
+#list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1;border-top:1px solid var(--line)}
+#list li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+#list li.cur{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+#list .empty{padding:24px 16px;color:var(--mut);font-size:14px}
+.rw{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto 78px;gap:10px;align-items:center;padding:8px 14px;min-height:58px;text-align:start}
+.nm{display:flex;flex-direction:column}.nm b{font-weight:600;font-size:15px}.nm small{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp{font-variant-numeric:tabular-nums;text-align:end;font-size:15px}
+.pc{font-variant-numeric:tabular-nums;text-align:center;border-radius:6px;padding:5px 0;color:#fff;font-size:14px;font-weight:500;background:var(--mut)}
+.pc.up{background:var(--up)}.pc.dn{background:var(--dn)}
+.rm{flex:none;width:44px;height:44px;color:var(--acc);font-size:24px;line-height:1}
+#add{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
+#add input,#add select{font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+#add input{flex:1;text-transform:uppercase}
+.pri{background:var(--acc);color:#fff;border-radius:8px;padding:0 16px;min-height:44px;font-weight:600;flex:none}
+.scrim{position:fixed;inset:0;background:#0007;z-index:9}
+@media(min-width:900px){.scrim{display:none}}
+</style>
+  <aside id="watch" aria-label="自選清單">
+    <div class="wh"><h2>自選清單</h2><button id="edit" aria-pressed="false">編輯</button><button id="wClose" aria-label="關閉">關閉</button></div>
+    <div class="tabs" id="tabs">
+      <button data-f="all" aria-pressed="true">全部</button><button data-f="crypto" aria-pressed="false">加密貨幣</button><button data-f="tw" aria-pressed="false">台股</button><button data-f="us" aria-pressed="false">美股</button>
+    </div>
+    <ul id="list"></ul>
+    <form id="add"><input id="addId" maxlength="20" placeholder="代號，如 2603、AMD" aria-label="商品代號" autocomplete="off"><select id="addM" aria-label="市場"><option value="crypto">加密</option><option value="tw">台股</option><option value="us">美股</option></select><button class="pri">加入</button></form>
+  </aside>
+</main>
+<div id="scrim" class="scrim" hidden></div>
+
+<style>
+.modal{position:fixed;inset:0;background:#0008;display:grid;place-items:end center;z-index:20}
+.card{background:var(--pan);width:min(460px,100%);border-radius:16px 16px 0 0;padding:16px 18px 20px;max-height:88dvh;overflow:auto}
+@media(min-width:600px){.modal{place-items:center}.card{border-radius:16px}}
+.card h2{margin:0 0 4px;font-size:19px;font-weight:600}
+fieldset{border:0;padding:0;margin:12px 0 0}
+fieldset legend{color:var(--mut);font-size:13px;padding:0;margin-bottom:2px}
+.opt{display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px;cursor:pointer}
+.opt input{width:20px;height:20px;accent-color:var(--acc);margin:0}
+.opt small{color:var(--mut);font-size:13px;margin-left:auto}
+.sw{display:inline-flex;gap:3px}.sw i{width:12px;height:3px;border-radius:2px;display:inline-block}
+.card .pri{width:100%;margin-top:16px}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:var(--pan);padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90vw;text-align:center}
+</style>
+<div id="ind" class="modal" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="indT">
+    <h2 id="indT">指標與設定</h2>
+    <fieldset><legend>主圖</legend>
+      <label class="opt"><input type="checkbox" data-k="ma">均線 MA 5 / 20 / 60<small class="sw"><i style="background:#f5a623"></i><i style="background:#2f7bff"></i><i style="background:#b05bd6"></i></small></label>
+      <label class="opt"><input type="checkbox" data-k="ema">EMA 20<small class="sw"><i style="background:#14b8c8"></i></small></label>
+      <label class="opt"><input type="checkbox" data-k="boll">布林通道 20, 2<small class="sw"><i style="background:#8d97ab"></i></small></label>
+      <label class="opt"><input type="checkbox" data-k="vol">成交量</label>
+    </fieldset>
+    <fieldset><legend>副圖</legend>
+      <label class="opt"><input type="radio" name="sub" value="macd">MACD 12, 26, 9</label>
+      <label class="opt"><input type="radio" name="sub" value="rsi">RSI 14</label>
+      <label class="opt"><input type="radio" name="sub" value="kd">KD 9, 3, 3</label>
+      <label class="opt"><input type="radio" name="sub" value="none">不顯示</label>
+    </fieldset>
+    <fieldset><legend>顯示</legend>
+      <label class="opt"><input type="checkbox" id="upRed">紅漲綠跌（台灣習慣）</label>
+    </fieldset>
+    <button class="pri" id="indClose">完成</button>
+  </div>
+</div>
+<style>
+.fl{display:block;font-size:14px;color:var(--mut);margin-top:12px}
+.fl input{display:block;width:100%;margin-top:4px;font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.hint{color:var(--mut);font-size:14px;margin:4px 0 0}
+.sec{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);margin-top:14px;font-weight:500}
+#testOut{list-style:none;padding:0;margin:10px 0 0;font-size:14px}
+#testOut li{padding:4px 0}#testOut li.ok::before{content:"✓ ";color:#089981;font-weight:700}#testOut li.bad::before{content:"✗ ";color:var(--acc);font-weight:700}
+.card details{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+.card summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
+.card ol{padding-left:20px;font-size:14px;margin:6px 0}
+.card pre{background:var(--bg);border-radius:8px;padding:10px;font-size:13px;overflow-x:auto;max-height:220px}
+</style>
+<div id="set" class="modal" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="setT">
+    <h2 id="setT">資料來源設定</h2>
+    <p class="hint">金鑰只存在這支手機的瀏覽器裡，不會上傳。在 Claude 裡預覽時無法連到外部，所以一律顯示模擬行情。</p>
+    <label class="fl">富果 Fugle API 金鑰（台股即時）<input id="kFugle" type="password" autocomplete="off" spellcheck="false"></label>
+    <label class="fl">Finnhub API 金鑰（美股即時）<input id="kFinn" type="password" autocomplete="off" spellcheck="false"></label>
+    <label class="fl">中轉服務網址（美股歷史 K 線必填）<input id="kProxy" type="url" inputmode="url" placeholder="https://xxxx.workers.dev" autocomplete="off" spellcheck="false"></label>
+    <button class="sec" id="testBtn">測試連線</button>
+    <ul id="testOut"></ul>
+    <details><summary>怎麼架中轉服務（免費，約 5 分鐘）</summary>
+      <ol><li>到 dash.cloudflare.com 註冊並登入。</li><li>左側選 Workers &amp; Pages → 建立 → 建立 Worker，名稱隨意，按部署。</li><li>按「編輯程式碼」，把原本內容全部換成下面這段，再按部署。</li><li>把網址（xxxx.workers.dev）貼到上面的欄位。</li></ol>
+      <button class="sec" id="copyW">複製程式碼</button>
+      <pre><code id="wcode">// Cloudflare Worker：行情中轉服務（給「行情看盤」用）
+const ROUTES = {
+  fugle: "https://api.fugle.tw/marketdata/v1.0/stock",
+  yahoo: "https://query1.finance.yahoo.com",
+  finnhub: "https://finnhub.io"
+};
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "X-API-KEY",
+  "Access-Control-Allow-Methods": "GET, OPTIONS"
+};
+export default {
+  async fetch(req) {
+    if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+    const url = new URL(req.url);
+    const parts = url.pathname.split("/");
+    const base = ROUTES[parts[1]];
+    if (!base || req.method !== "GET") return new Response("Not found", { status: 404, headers: CORS });
+    const headers = { "User-Agent": "Mozilla/5.0", "Accept": "application/json" };
+    const key = req.headers.get("X-API-KEY");
+    if (key) headers["X-API-KEY"] = key;
+    const upstream = await fetch(base + "/" + parts.slice(2).join("/") + url.search, { headers });
+    const res = new Response(upstream.body, upstream);
+    for (const k in CORS) res.headers.set(k, CORS[k]);
+    return res;
+  }
+};
+</code></pre>
+    </details>
+    <button class="pri" id="setSave">儲存並重新連線</button>
+  </div>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TF={'1m':6e4,'5m':3e5,'15m':9e5,'1h':36e5,'4h':144e5,'1d':864e5,'1w':6048e5};
+const TFL={'1m':'1分','5m':'5分','15m':'15分','1h':'1時','4h':'4時','1d':'日','1w':'週'};
+const MK={crypto:'加密',tw:'台股',us:'美股'};
+const DEF=[
+ {id:'BTCUSDT',name:'比特幣',m:'crypto',b:98000},{id:'ETHUSDT',name:'以太幣',m:'crypto',b:3600},
+ {id:'SOLUSDT',name:'Solana',m:'crypto',b:190},{id:'BNBUSDT',name:'BNB',m:'crypto',b:700},
+ {id:'DOGEUSDT',name:'狗狗幣',m:'crypto',b:0.32},
+ {id:'2330',name:'台積電',m:'tw',b:1080},{id:'2317',name:'鴻海',m:'tw',b:210},
+ {id:'2454',name:'聯發科',m:'tw',b:1350},{id:'0050',name:'元大台灣50',m:'tw',b:195},
+ {id:'AAPL',name:'Apple',m:'us',b:235},{id:'NVDA',name:'NVIDIA',m:'us',b:170},
+ {id:'TSLA',name:'Tesla',m:'us',b:340},{id:'MSFT',name:'Microsoft',m:'us',b:480}];
+const MAC={m5:'#f5a623',m20:'#2f7bff',m60:'#b05bd6',e20:'#14b8c8',boll:'#8d97ab'};
+const KEY='kanpan.v1';
+let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const st={sym:'BTCUSDT',tf:'1h',upRed:true,watch:DEF.map(s=>({...s})),draw:{},...saved};
+st.ind={ma:true,ema:false,boll:false,vol:true,sub:'macd',...(saved.ind||{})};
+if(!Array.isArray(st.watch)||!st.watch.length)st.watch=DEF.map(s=>({...s}));
+if(!TF[st.tf])st.tf='1h';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({sym:st.sym,tf:st.tf,ind:st.ind,upRed:st.upRed,watch:st.watch,draw:st.draw}))}catch(e){}};
+const symOf=id=>st.watch.find(s=>s.id===id)||st.watch[0];
+
+/* ---------- simulated data ---------- */
+const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
+const rng=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const gauss=r=>{let u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r())};
+const dvol=s=>s.m==='crypto'?.032:.017;
+function gen(s,tf,last,count=600){
+ const r=rng(hash(s.id+tf)),ms=TF[tf],sd=dvol(s)*Math.sqrt(ms/864e5),out=[];
+ let p=1,drift=0;
+ for(let i=0;i<count;i++){
+  drift=drift*.96+gauss(r)*sd*.07;
+  const o=p,c=o*Math.exp(drift+gauss(r)*sd);
+  const h=Math.max(o,c)*Math.exp(Math.abs(gauss(r))*sd*.45),l=Math.min(o,c)*Math.exp(-Math.abs(gauss(r))*sd*.45);
+  out.push({t:0,o,h,l,c,v:(.4+r())*(1+Math.abs(c/o-1)/sd)*1e4});p=c}
+ const k=last/p,t0=bucket(Date.now(),tf)-(count-1)*ms;
+ out.forEach((b,i)=>{b.t=t0+i*ms;b.o*=k;b.h*=k;b.l*=k;b.c*=k});
+ return out}
+const cache={},quotes={};
+function initQuote(s){if(quotes[s.id])return;const d=cache[s.id+'|1d']=gen(s,'1d',s.b);quotes[s.id]={p:s.b,prev:d[d.length-2].c,live:false}}
+st.watch.forEach(initQuote);
+
+/* ---------- indicators ---------- */
+const sma=(a,n)=>{const o=Array(a.length).fill(null);let s=0;for(let i=0;i<a.length;i++){s+=a[i];if(i>=n)s-=a[i-n];if(i>=n-1)o[i]=s/n}return o};
+const emaR=(a,n)=>{const o=[],k=2/(n+1);let e=a[0];for(let i=0;i<a.length;i++){e=i?a[i]*k+e*(1-k):a[i];o.push(e)}return o};
+function std(a,n,m){return a.map((_,i)=>{if(m[i]==null)return null;let s=0;for(let j=i-n+1;j<=i;j++)s+=(a[j]-m[i])**2;return Math.sqrt(s/n)})}
+function rsi(c,n){const o=Array(c.length).fill(null);let g=0,l=0;for(let i=1;i<c.length;i++){const d=c[i]-c[i-1],u=Math.max(d,0),w=Math.max(-d,0);if(i<=n){g+=u/n;l+=w/n;if(i<n)continue}else{g=(g*(n-1)+u)/n;l=(l*(n-1)+w)/n}o[i]=l?100-100/(1+g/l):100}return o}
+function kd(B,n){const K=[],D=[];let k=50,d=50;B.forEach((b,i)=>{if(i<n-1){K.push(null);D.push(null);return}let h=-Infinity,l=Infinity;for(let j=i-n+1;j<=i;j++){h=Math.max(h,B[j].h);l=Math.min(l,B[j].l)}const rsv=h>l?(b.c-l)/(h-l)*100:50;k=k*2/3+rsv/3;d=d*2/3+k/3;K.push(k);D.push(d)});return[K,D]}
+let IC={};
+function calc(B){
+ const lc=B[B.length-1].c;
+ if(IC.b===B&&IC.len===B.length&&IC.lc===lc)return IC.r;
+ const c=B.map(b=>b.c),r={m5:sma(c,5),m20:sma(c,20),m60:sma(c,60)};
+ r.e20=emaR(c,20).map((v,i)=>i<19?null:v);
+ const sd=std(c,20,r.m20);r.bu=r.m20.map((m,i)=>m==null?null:m+2*sd[i]);r.bl=r.m20.map((m,i)=>m==null?null:m-2*sd[i]);
+ const a=emaR(c,12),b=emaR(c,26);r.dif=c.map((_,i)=>a[i]-b[i]);r.dea=emaR(r.dif,9);r.osc=r.dif.map((d,i)=>d-r.dea[i]);
+ r.rsi=rsi(c,14);[r.k,r.d]=kd(B,9);
+ IC={b:B,len:B.length,lc,r};return r}
+
+/* ---------- formatting ---------- */
+const nf={};
+const fmt=p=>{const a=Math.abs(p),d=a>=1?2:a>=.01?4:6;return(nf[d]||(nf[d]=new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}))).format(p)};
+const fmtV=v=>v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(2)+'M':v>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(v<10?2:0);
+const p2=n=>String(n).padStart(2,'0');
+function tfmt(t,full){const d=new Date(t),y=d.getFullYear(),mo=d.getMonth()+1,da=d.getDate(),hm=p2(d.getHours())+':'+p2(d.getMinutes()),ms=cur.ms;
+ if(full)return ms>=864e5?`${y}/${mo}/${da}`:`${mo}/${da} ${hm}`;
+ if(ms>=6048e5)return mo===1?String(y):`${y%100}/${mo}`;
+ if(ms>=864e5)return da<=7&&ms>=864e5&&mo===1&&da===1?String(y):`${mo}/${da}`;
+ return d.getHours()===0&&d.getMinutes()===0?`${mo}/${da}`:hm}
+
+/* ---------- colours ---------- */
+const cprobe=document.createElement('i');cprobe.style.display="none";document.body.append(cprobe);
+let C={};
+const UP=()=>st.upRed?'#f23645':'#089981',DN=()=>st.upRed?'#089981':'#f23645';
+function readColors(){const g=v=>{cprobe.style.color=`var(${v})`;return getComputedStyle(cprobe).color};
+ C={bg:g('--bg'),ink:g('--ink'),mut:g('--mut'),line:g('--line'),acc:'#ff4f00'};
+ document.documentElement.style.setProperty('--up',UP());document.documentElement.style.setProperty('--dn',DN());req()}
+
+/* ---------- chart state ---------- */
+const cv=$('#cv'),ctx=cv.getContext('2d'),chartEl=$('.chart'),leg=$('#leg'),leg2=$('#leg2');
+let cur={bars:[],ms:36e5,src:'sim',sym:st.sym};
+const view={n:90,r:0};
+let geo=null,cross=null,sel=-1,draft=null,tool=null,pend=0,legC='',leg2C='';
+const AX=66,TA=24;
+function req(){if(!pend){pend=1;requestAnimationFrame(()=>{pend=0;draw()})}}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function clampN(){const len=cur.bars.length;view.n=clamp(view.n,12,Math.max(12,Math.min(500,len+20)))}
+function clampView(){clampN();const len=cur.bars.length;view.r=clamp(view.r,Math.min(4,len-1),len-1+view.n*.5)}
+function resetView(){const len=cur.bars.length;view.n=Math.min(innerWidth<600?70:110,len);view.r=len-1+4;clampView()}
+function nice(range,count){const raw=range/count,m=10**Math.floor(Math.log10(raw)),f=raw/m;return(f<1.5?1:f<3?2:f<7?5:10)*m}
+function t2i(t){const B=cur.bars,ms=cur.ms,n=B.length;if(t>=B[n-1].t)return n-1+(t-B[n-1].t)/ms;if(t<=B[0].t)return(t-B[0].t)/ms;let lo=0,hi=n-1;while(hi-lo>1){const m=(lo+hi)>>1;B[m].t<=t?lo=m:hi=m}return lo+(t-B[lo].t)/(B[hi].t-B[lo].t)}
+function i2t(f){const B=cur.bars,ms=cur.ms,n=B.length;if(f>=n-1)return B[n-1].t+(f-n+1)*ms;if(f<=0)return B[0].t+f*ms;const a=Math.floor(f);return B[a].t+(f-a)*(B[a+1].t-B[a].t)}
+const ptAt=(x,y)=>({t:i2t(geo.R+.5-(geo.pw-x)/geo.bw),p:geo.Yi(y)});
+
+function seg(x1,y1,x2,y2,dash){ctx.beginPath();ctx.setLineDash(dash||[]);ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([])}
+function tag(x,y,w,text,bg,fg){ctx.fillStyle=bg;ctx.fillRect(x,y-10,w,20);ctx.fillStyle=fg||'#fff';ctx.fillText(text,x+5,y+.5)}
+function poly(arr,Y,X,i0,i1,color,w){ctx.beginPath();let s=false;for(let i=i0;i<=i1;i++){const v=arr[i];if(v==null){s=false;continue}const x=X(i),y=Y(v);s?ctx.lineTo(x,y):ctx.moveTo(x,y);s=true}ctx.strokeStyle=color;ctx.lineWidth=w||1.3;ctx.stroke()}
+
+function draw(){
+ const W=chartEl.clientWidth,H=chartEl.clientHeight,dpr=devicePixelRatio||1;
+ if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+ const B=cur.bars;if(!B.length||W<80||H<80){if(cur.src==='loading'){ctx.fillStyle=C.mut;ctx.font='15px Geist,system-ui,sans-serif';ctx.textAlign='center';ctx.fillText('載入中…',W/2,H/2)}geo=null;legC=leg2C='';leg.innerHTML=leg2.innerHTML='';return}
+ const sub=st.ind.sub,subH=sub==='none'?0:Math.round((H-TA)*.27),mH=H-TA-subH,pw=W-AX;
+ clampView();
+ const n=view.n,bw=pw/n,R=view.r,X=i=>pw-(R-i+.5)*bw;
+ const i0=Math.max(0,Math.floor(R-n)),i1=Math.min(B.length-1,Math.ceil(R));
+ const I=calc(B),U=UP(),D=DN(),ind=st.ind;
+ let hi=-Infinity,lo=Infinity;
+ for(let i=i0;i<=i1;i++){hi=Math.max(hi,B[i].h);lo=Math.min(lo,B[i].l);if(ind.boll&&I.bu[i]!=null){hi=Math.max(hi,I.bu[i]);lo=Math.min(lo,I.bl[i])}}
+ if(!isFinite(hi)){const c=B[B.length-1].c;hi=c*1.01;lo=c*.99}
+ if(hi-lo<hi*1e-6){hi*=1.001;lo*=.999}
+ const pad=(hi-lo)*.07;hi+=pad;lo-=pad;
+ const volH=ind.vol?mH*.17:0,top=10,pb=mH-6-volH*.75;
+ const Y=p=>top+(hi-p)/(hi-lo)*(pb-top),Yi=y=>hi-(y-top)/(pb-top)*(hi-lo);
+ geo={pw,bw,R,X,Y,Yi,mH,subH,H,W};
+ ctx.font='12px Geist,system-ui,sans-serif';ctx.textBaseline='middle';ctx.lineWidth=1;
+
+ /* watermark */
+ ctx.fillStyle=C.line;ctx.textAlign='center';ctx.font='600 '+Math.round(Math.min(56,pw/7))+'px Geist,system-ui,sans-serif';
+ ctx.globalAlpha=.55;ctx.fillText(cur.sym,pw/2,mH*.45);ctx.globalAlpha=1;ctx.font='12px Geist,system-ui,sans-serif';ctx.textAlign='left';
+
+ /* grid: price */
+ ctx.strokeStyle=C.line;ctx.fillStyle=C.mut;
+ const step=nice(hi-lo,Math.max(2,(pb-top)/56));
+ for(let p=Math.ceil(lo/step)*step;p<=hi;p+=step){const y=Math.round(Y(p))+.5;if(y<4||y>mH-4)continue;seg(0,y,pw,y);ctx.fillStyle=C.mut;ctx.fillText(fmt(p),pw+6,y)}
+ /* grid: time */
+ const ks=[1,2,3,5,10,15,20,30,50,60,100,120,200,250,500];const k=ks.find(v=>v*bw>=78)||500;
+ ctx.textAlign='center';
+ for(let i=Math.ceil(i0/k)*k;i<=i1;i+=k){const x=Math.round(X(i))+.5;if(x<0||x>pw)continue;ctx.strokeStyle=C.line;seg(x,0,x,H-TA);ctx.fillStyle=C.mut;ctx.fillText(tfmt(B[i].t),x,H-TA/2)}
+ ctx.textAlign='left';
+ ctx.strokeStyle=C.line;seg(pw+.5,0,pw+.5,H);seg(0,H-TA+.5,W,H-TA+.5);
+
+ ctx.save();ctx.beginPath();ctx.rect(0,0,pw,mH);ctx.clip();
+ /* volume */
+ if(ind.vol){let mv=0;for(let i=i0;i<=i1;i++)mv=Math.max(mv,B[i].v);if(mv>0){ctx.globalAlpha=.3;const vw=Math.max(1,bw*.7);for(let i=i0;i<=i1;i++){const b=B[i],h=b.v/mv*volH;ctx.fillStyle=b.c>=b.o?U:D;ctx.fillRect(X(i)-vw/2,mH-h,vw,h)}ctx.globalAlpha=1}}
+ /* boll fill */
+ if(ind.boll){ctx.beginPath();let st0=-1;for(let i=i0;i<=i1;i++){if(I.bu[i]==null)continue;if(st0<0){st0=i;ctx.moveTo(X(i),Y(I.bu[i]))}else ctx.lineTo(X(i),Y(I.bu[i]))}for(let i=i1;i>=Math.max(i0,st0);i--){if(I.bl[i]!=null&&st0>=0)ctx.lineTo(X(i),Y(I.bl[i]))}ctx.closePath();ctx.globalAlpha=.08;ctx.fillStyle=MAC.boll;ctx.fill();ctx.globalAlpha=1}
+ /* candles */
+ let cw=Math.max(1,Math.floor(bw*.72));if(cw%2===0)cw--;
+ for(let i=i0;i<=i1;i++){const b=B[i],x=Math.round(X(i)),up=b.c>=b.o;ctx.fillStyle=up?U:D;
+  const yh=Math.round(Y(b.h)),yl=Math.round(Y(b.l));ctx.fillRect(x,yh,1,Math.max(1,yl-yh));
+  if(cw>=3){const y1=Math.round(Y(Math.max(b.o,b.c))),y2=Math.round(Y(Math.min(b.o,b.c)));ctx.fillRect(x-(cw-1)/2,y1,cw,Math.max(1,y2-y1))}}
+ /* overlays */
+ if(ind.boll){poly(I.bu,Y,X,i0,i1,MAC.boll,1);poly(I.m20,Y,X,i0,i1,MAC.boll,1);poly(I.bl,Y,X,i0,i1,MAC.boll,1)}
+ if(ind.ma){poly(I.m5,Y,X,i0,i1,MAC.m5);poly(I.m20,Y,X,i0,i1,MAC.m20);poly(I.m60,Y,X,i0,i1,MAC.m60)}
+ if(ind.ema)poly(I.e20,Y,X,i0,i1,MAC.e20);
+ /* drawings */
+ drawLines();
+ ctx.restore();
+
+ /* last price */
+ const L=B[B.length-1],ly=Math.round(Y(L.c))+.5,lc=L.c>=L.o?U:D;
+ if(ly>0&&ly<mH){ctx.strokeStyle=lc;seg(0,ly,pw,ly,[2,3]);tag(pw+1,ly,AX-1,fmt(L.c),lc)}
+ /* hline tags */
+ for(const d of st.draw[cur.sym]||[])if(d.t==='h'){const y=Y(d.a.p);if(y>0&&y<mH)tag(pw+1,y,AX-1,fmt(d.a.p),C.acc)}
+
+ /* sub pane */
+ let SY=null,SYi=null;
+ if(subH){
+  const y0=mH,sh=subH;ctx.strokeStyle=C.line;seg(0,y0+.5,W,y0+.5);
+  let shi,slo;
+  if(sub==='macd'){let m=0;for(let i=i0;i<=i1;i++)m=Math.max(m,Math.abs(I.dif[i]),Math.abs(I.dea[i]),Math.abs(I.osc[i]));m=m||1;shi=m*1.1;slo=-m*1.1}else{shi=100;slo=0}
+  SY=v=>y0+8+(shi-v)/(shi-slo)*(sh-16);SYi=y=>shi-(y-y0-8)/(sh-16)*(shi-slo);
+  ctx.save();ctx.beginPath();ctx.rect(0,y0+1,pw,sh-1);ctx.clip();
+  if(sub==='macd'){const z=SY(0),vw=Math.max(1,bw*.6);for(let i=i0;i<=i1;i++){const v=I.osc[i],y=SY(v);ctx.fillStyle=v>=0?U:D;ctx.globalAlpha=.75;ctx.fillRect(X(i)-vw/2,Math.min(y,z),vw,Math.max(1,Math.abs(y-z)))}ctx.globalAlpha=1;ctx.strokeStyle=C.line;seg(0,z,pw,z,[2,3]);poly(I.dif,SY,X,i0,i1,MAC.m20);poly(I.dea,SY,X,i0,i1,MAC.m5)}
+  else{const lv=sub==='rsi'?[30,70]:[20,80];ctx.fillStyle=C.line;ctx.globalAlpha=.35;ctx.fillRect(0,SY(lv[1]),pw,SY(lv[0])-SY(lv[1]));ctx.globalAlpha=1;ctx.strokeStyle=C.mut;lv.forEach(v=>seg(0,SY(v),pw,SY(v),[2,3]));
+   if(sub==='rsi')poly(I.rsi,SY,X,i0,i1,MAC.m60);else{poly(I.k,SY,X,i0,i1,MAC.m20);poly(I.d,SY,X,i0,i1,MAC.m5)}}
+  ctx.restore();
+  ctx.fillStyle=C.mut;(sub==='macd'?[shi/1.1/2,0,slo/1.1/2]:sub==='rsi'?[70,30]:[80,20]).forEach(v=>ctx.fillText(sub==='macd'?fmtS(v):String(v),pw+6,SY(v)))
+ }
+
+ /* crosshair */
+ let li=B.length-1;
+ if(cross){const idx=clamp(Math.round(R+.5-(pw-cross.x)/bw),0,B.length-1),x=Math.round(X(idx))+.5;li=idx;
+  ctx.strokeStyle=C.mut;seg(x,0,x,H-TA,[4,4]);
+  if(cross.x<pw&&cross.y<H-TA){const y=Math.round(cross.y)+.5;seg(0,y,pw,y,[4,4]);
+   const val=y<mH?fmt(Yi(y)):(SYi?fmtS(SYi(y)):'');if(val)tag(pw+1,y,AX-1,val,C.ink,C.bg)}
+  const ts=tfmt(B[idx].t,true),tw=ctx.measureText(ts).width+12;ctx.textAlign='left';tag(clamp(x-tw/2,0,W-tw),H-TA/2,tw,ts,C.ink,C.bg)}
+ legend(B,I,li)}
+const fmtS=v=>{const a=Math.abs(v);return a>=100?v.toFixed(0):a>=1?v.toFixed(2):a>=.01?v.toFixed(3):v.toPrecision(2)};
+
+function drawLines(){
+ const L=(st.draw[cur.sym]||[]).map((d,k)=>({...d,k}));
+ if(draft)L.push({...draft,k:-2});
+ const {X,Y,pw}=geo,xi=t=>X(t2i(t));
+ for(const d of L){
+  const on=d.k===sel||d.k===-2;ctx.strokeStyle=C.acc;ctx.lineWidth=on?2.2:1.5;
+  if(d.t==='h'){const y=Y(d.a.p);seg(0,y,pw,y)}
+  else if(d.b){const x1=xi(d.a.t),y1=Y(d.a.p);let x2=xi(d.b.t),y2=Y(d.b.p);
+   if(d.t==='ray'){const dx=x2-x1,dy=y2-y1,m=Math.hypot(dx,dy)||1;x2=x1+dx/m*5000;y2=y1+dy/m*5000}seg(x1,y1,x2,y2)}
+  ctx.lineWidth=1;
+  if(on){ctx.fillStyle=C.acc;for(const q of[d.a,d.b])if(q){ctx.beginPath();ctx.arc(d.t==='h'?pw/2:xi(q.t),Y(q.p),5,0,7);ctx.fill()}}}}
+
+function hit(x,y){const L=st.draw[cur.sym]||[],{X,Y}=geo,xi=t=>X(t2i(t));
+ for(let k=L.length-1;k>=0;k--){const d=L[k];
+  if(d.t==='h'){if(Math.abs(y-Y(d.a.p))<14)return k;continue}
+  const x1=xi(d.a.t),y1=Y(d.a.p),x2=xi(d.b.t),y2=Y(d.b.p),dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1;
+  let u=((x-x1)*dx+(y-y1)*dy)/l2;u=d.t==='ray'?Math.max(0,u):clamp(u,0,1);
+  if(Math.hypot(x-(x1+u*dx),y-(y1+u*dy))<14)return k}
+ return -1}
+
+function legend(B,I,i){
+ const b=B[i],pv=B[i-1]||b,ch=(b.c/pv.c-1)*100,col=b.c>=b.o?UP():DN(),cc=ch>=0?UP():DN(),ind=st.ind,v=x=>x==null?'—':fmt(x);
+ let h=`<div><span>開<i style="color:${col}">${fmt(b.o)}</i></span><span>高<i style="color:${col}">${fmt(b.h)}</i></span><span>低<i style="color:${col}">${fmt(b.l)}</i></span><span>收<i style="color:${col}">${fmt(b.c)}</i></span><span><i style="color:${cc}">${ch>=0?'+':''}${ch.toFixed(2)}%</i></span>${ind.vol?`<span>量<i>${fmtV(b.v)}</i></span>`:''}</div>`;
+ const r=[];
+ if(ind.ma)r.push(`<span style="color:${MAC.m5}">MA5 ${v(I.m5[i])}</span><span style="color:${MAC.m20}">MA20 ${v(I.m20[i])}</span><span style="color:${MAC.m60}">MA60 ${v(I.m60[i])}</span>`);
+ if(ind.ema)r.push(`<span style="color:${MAC.e20}">EMA20 ${v(I.e20[i])}</span>`);
+ if(ind.boll)r.push(`<span style="color:${MAC.boll}">BOLL ${v(I.bu[i])} / ${v(I.bl[i])}</span>`);
+ if(r.length)h+=`<div>${r.join('')}</div>`;
+ if(h!==legC){leg.innerHTML=h;legC=h}
+ let h2='';const s=st.ind.sub;
+ if(s==='macd')h2=`<div><span>MACD 12,26,9</span><span style="color:${MAC.m20}">DIF ${fmtS(I.dif[i])}</span><span style="color:${MAC.m5}">DEA ${fmtS(I.dea[i])}</span><span style="color:${I.osc[i]>=0?UP():DN()}">OSC ${fmtS(I.osc[i])}</span></div>`;
+ if(s==='rsi')h2=`<div><span>RSI 14</span><span style="color:${MAC.m60}">${I.rsi[i]==null?'—':I.rsi[i].toFixed(2)}</span></div>`;
+ if(s==='kd')h2=`<div><span>KD 9,3,3</span><span style="color:${MAC.m20}">K ${I.k[i]==null?'—':I.k[i].toFixed(2)}</span><span style="color:${MAC.m5}">D ${I.d[i]==null?'—':I.d[i].toFixed(2)}</span></div>`;
+ leg2.style.top=(geo.mH+2)+'px';
+ if(h2!==leg2C){leg2.innerHTML=h2;leg2C=h2}}
+
+/* ---------- data sources ---------- */
+const CFGK='kanpan.cfg';
+let cfg={fugle:'',finnhub:'',proxy:''};try{cfg={...cfg,...JSON.parse(localStorage.getItem(CFGK)||'{}')}}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem(CFGK,JSON.stringify(cfg))}catch(e){}};
+const FUGLE='https://api.fugle.tw/marketdata/v1.0/stock';
+const HOSTS=[{api:'https://data-api.binance.vision',ws:'wss://data-stream.binance.vision/ws/'},{api:'https://api.binance.com',ws:'wss://stream.binance.com:9443/ws/'}];
+let live=null,ws=null,loadSeq=0,fws=null,fwsOk=false,finn=null,finOk=false;
+const noDirect={},fSubs=new Set(),nSubs=new Set();
+const px=p=>cfg.proxy.trim().replace(/\/+$/,'')+p;
+async function get(direct,proxyPath,headers){
+ let r=null;const host=direct&&direct.split('/')[2];
+ if(direct&&!noDirect[host]){try{r=await fetch(direct,{headers})}catch(e){noDirect[host]=true}}
+ if(!r){if(!/^https:\/\/\S+$/.test(cfg.proxy.trim()))throw new Error('需要中轉服務');try{r=await fetch(px(proxyPath),{headers})}catch(e){throw new Error('中轉服務連不上')}}
+ if(!r.ok)throw new Error(r.status===401||r.status===403?'金鑰無效或沒有權限':r.status===429?'超過次數限制，稍後再試':'HTTP '+r.status);
+ return r.json()}
+function bucket(t,tf){const ms=TF[tf];if(ms<864e5)return Math.floor(t/ms)*ms;const d=new Date(t);d.setHours(0,0,0,0);if(tf==='1w')d.setDate(d.getDate()-(d.getDay()+6)%7);return d.getTime()}
+function agg(bars,tf){const out=[];for(const b of bars){const t=bucket(b.t,tf),L=out[out.length-1];if(L&&L.t===t){L.h=Math.max(L.h,b.h);L.l=Math.min(L.l,b.l);L.c=b.c;L.v+=b.v}else if(!L||t>L.t)out.push({t,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v})}return out}
+function merge(B,nb){for(const b of nb){const L=B[B.length-1];if(b.t>L.t)B.push(b);else{for(let i=B.length-1;i>=0&&B[i].t>=b.t;i--)if(B[i].t===b.t){B[i]=b;break}}}}
+
+/* Binance (crypto) */
+async function probe(){for(const h of HOSTS){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);const r=await fetch(h.api+'/api/v3/ping',{signal:c.signal});clearTimeout(t);if(r.ok){live=h;return true}}catch(e){}}live=null;return false}
+async function liveBars(s,tf){const r=await fetch(`${live.api}/api/v3/klines?symbol=${encodeURIComponent(s.id)}&interval=${tf}&limit=600`);if(!r.ok)throw new Error('Binance 查無此代號');const a=await r.json();if(!Array.isArray(a)||a.length<2)throw new Error('沒有資料');return a.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}))}
+function closeWS(){if(ws){const w=ws;ws=null;w.onclose=null;try{w.close()}catch(e){}}}
+function openWS(s,tf){
+ try{const w=new WebSocket(live.ws+s.id.toLowerCase()+'@kline_'+tf);ws=w;
+  w.onmessage=ev=>{try{const k=JSON.parse(ev.data).k;if(!k||cur.src!=='live'||cur.sym!==s.id)return;
+   const B=cur.bars,L=B[B.length-1],b={t:k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v};
+   if(b.t>L.t){const end=view.r>=B.length-1.5;B.push(b);if(end)view.r+=1}else if(b.t===L.t)Object.assign(L,b);
+   const q=quotes[s.id];if(q)q.p=b.c;req();updQuotes()}catch(e){}};
+  w.onclose=()=>{if(ws===w)setTimeout(()=>{if(ws===w&&cur.src==='live'&&cur.sym===s.id&&st.tf===tf)openWS(s,tf)},3000)}}catch(e){}}
+async function pollLive(){if(!live)return;
+ await Promise.allSettled(st.watch.filter(s=>s.m==='crypto').map(async s=>{const r=await fetch(`${live.api}/api/v3/ticker/24hr?symbol=${encodeURIComponent(s.id)}`);if(!r.ok)return;const j=await r.json();if(isFinite(+j.lastPrice))quotes[s.id]={p:+j.lastPrice,prev:+j.openPrice||+j.lastPrice,live:true}}));
+ updQuotes()}
+
+/* Fugle (Taiwan stocks) */
+const FT={'1m':'1','5m':'5','15m':'15','1h':'60','4h':'60','1d':'D','1w':'W'};
+const SPAN={'1m':6,'5m':20,'15m':50,'1h':160,'4h':360,'1d':360,'1w':1080};
+const ymd=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const pdate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10)).getTime():Date.parse(s);
+const fmap=a=>(Array.isArray(a)?a:[]).map(x=>({t:pdate(x.date),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:+x.volume||0})).filter(b=>isFinite(b.t)&&isFinite(b.c)&&b.c>0);
+const fugle=path=>get(FUGLE+path,'/fugle'+path,{'X-API-KEY':cfg.fugle.trim()});
+async function fugleBars(id,tf){
+ const jobs=[];let left=SPAN[tf],end=new Date();
+ while(left>0){const n=Math.min(360,left),from=new Date(end);from.setDate(from.getDate()-n);jobs.push(fugle(`/historical/candles/${encodeURIComponent(id)}?timeframe=${FT[tf]}&from=${ymd(from)}&to=${ymd(end)}&sort=asc`));end=new Date(from);end.setDate(end.getDate()-1);left-=n+1}
+ if(TF[tf]<864e5)jobs.push(fugle(`/intraday/candles/${encodeURIComponent(id)}?timeframe=${FT[tf]}`));
+ const rs=await Promise.allSettled(jobs);let all=[];
+ for(const r of rs)if(r.status==='fulfilled'&&r.value)all=all.concat(fmap(r.value.data));
+ if(all.length<2){const e=rs.find(r=>r.status==='rejected');throw e?e.reason:new Error('富果查無資料')}
+ all.sort((a,b)=>a.t-b.t);return agg(all,tf).slice(-600)}
+async function fugleRecent(id,tf){
+ if(TF[tf]<864e5){const j=await fugle(`/intraday/candles/${encodeURIComponent(id)}?timeframe=${FT[tf]}`);return agg(fmap(j.data).sort((a,b)=>a.t-b.t),tf)}
+ if(tf==='1d'){const j=await fugle(`/intraday/quote/${encodeURIComponent(id)}`),c=+(j.lastPrice||j.closePrice);if(!c||!j.openPrice)return[];return[{t:bucket(pdate(j.date),'1d'),o:+j.openPrice,h:+j.highPrice||c,l:+j.lowPrice||c,c,v:+(j.total&&j.total.tradeVolume)||0}]}
+ return[]}
+function closeF(){if(fws){const w=fws;fws=null;w.onclose=null;try{w.close()}catch(e){}}fwsOk=false;fSubs.clear()}
+function openFugle(){closeF();if(!cfg.fugle.trim())return;
+ let w;try{w=new WebSocket(FUGLE.replace('https','wss')+'/streaming')}catch(e){return}fws=w;
+ w.onopen=()=>w.send(JSON.stringify({event:'auth',data:{apikey:cfg.fugle.trim()}}));
+ w.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}
+  if(m.event==='authenticated'){fwsOk=true;subF();ui();return}
+  if((m.event==='data'||m.event==='snapshot')&&m.channel==='trades'&&m.data&&m.data.price!=null){const d=m.data;applyTick(d.symbol,+d.price,d.time?d.time/1000:Date.now(),+d.size||0)}};
+ w.onclose=()=>{fwsOk=false;fSubs.clear();ui();if(fws===w)setTimeout(()=>{if(fws===w)openFugle()},6000)}}
+function subF(){if(!fws||!fwsOk)return;const n=st.watch.filter(s=>s.m==='tw'&&!fSubs.has(s.id)).map(s=>s.id);if(!n.length)return;n.forEach(x=>fSubs.add(x));fws.send(JSON.stringify({event:'subscribe',data:{channel:'trades',symbols:n}}))}
+
+/* Finnhub (US stocks, live trades) */
+function closeN(){if(finn){const w=finn;finn=null;w.onclose=null;try{w.close()}catch(e){}}finOk=false;nSubs.clear()}
+function openFinn(){closeN();if(!cfg.finnhub.trim())return;
+ let w;try{w=new WebSocket('wss://ws.finnhub.io?token='+encodeURIComponent(cfg.finnhub.trim()))}catch(e){return}finn=w;
+ w.onopen=()=>{finOk=true;subN();ui()};
+ w.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}if(m.type==='trade'&&Array.isArray(m.data))for(const d of m.data)applyTick(d.s,+d.p,+d.t||Date.now(),+d.v||0)};
+ w.onclose=()=>{finOk=false;nSubs.clear();ui();if(finn===w)setTimeout(()=>{if(finn===w)openFinn()},8000)}}
+function subN(){if(!finn||!finOk)return;for(const s of st.watch)if(s.m==='us'&&!nSubs.has(s.id)){nSubs.add(s.id);finn.send(JSON.stringify({type:'subscribe',symbol:s.id}))}}
+
+/* Yahoo through the relay (history for US, backup for Taiwan) */
+const YM={'1m':['1m','5d'],'5m':['5m','1mo'],'15m':['15m','1mo'],'1h':['60m','6mo'],'4h':['60m','2y'],'1d':['1d','3y'],'1w':['1wk','10y']};
+const YS={'1m':'1d','5m':'1d','15m':'5d','1h':'5d','4h':'5d','1d':'5d','1w':'1mo'};
+async function yahoo(sym,iv,rg){const q=`/v8/finance/chart/${encodeURIComponent(sym)}?interval=${iv}&range=${rg}&includePrePost=false`;
+ const j=await get(null,'/yahoo'+q),r=j&&j.chart&&j.chart.result&&j.chart.result[0];if(!r||!r.timestamp)throw new Error('Yahoo 查無此代號');
+ const Q=r.indicators.quote[0];const bars=r.timestamp.map((t,i)=>({t:t*1e3,o:Q.open[i],h:Q.high[i],l:Q.low[i],c:Q.close[i],v:Q.volume[i]||0})).filter(b=>b.o!=null&&b.h!=null&&b.l!=null&&b.c!=null);
+ return{bars,meta:r.meta||{}}}
+async function ysym(s){if(s.m!=='tw')return s.id;if(s.ys)return s.ys;try{await yahoo(s.id+'.TW','1d','5d');s.ys=s.id+'.TW'}catch(e){await yahoo(s.id+'.TWO','1d','5d');s.ys=s.id+'.TWO'}save();return s.ys}
+async function yahooBars(s,tf,short){const y=await ysym(s),[iv,rg]=YM[tf],{bars}=await yahoo(y,iv,short?YS[tf]:rg);if(bars.length<1)throw new Error('沒有資料');bars.sort((a,b)=>a.t-b.t);return agg(bars,tf).slice(-600)}
+
+/* real quotes for the watchlist */
+async function realQuote(s){
+ let p=0,prev=0;
+ if(s.m==='tw'&&cfg.fugle.trim()){try{const j=await fugle(`/intraday/quote/${encodeURIComponent(s.id)}`);p=+(j.lastPrice||j.closePrice||j.previousClose);prev=+(j.previousClose||j.referencePrice)}catch(e){}}
+ if(s.m==='us'&&cfg.finnhub.trim()){try{const q=`/api/v1/quote?symbol=${encodeURIComponent(s.id)}&token=${encodeURIComponent(cfg.finnhub.trim())}`,j=await get('https://finnhub.io'+q,'/finnhub'+q);if(+j.c){p=+j.c;prev=+j.pc}}catch(e){}}
+ if(!p&&cfg.proxy.trim()){try{const{bars,meta}=await yahoo(await ysym(s),'1d','5d');p=+meta.regularMarketPrice||bars[bars.length-1].c;prev=bars.length>1?bars[bars.length-2].c:p}catch(e){}}
+ if(p&&isFinite(p)){const q=quotes[s.id];quotes[s.id]={p:q&&q.live&&q.tick?q.p:p,prev:prev||p,live:true,tick:q&&q.tick}}}
+async function pollStocks(){await Promise.allSettled(st.watch.filter(s=>s.m!=='crypto').map(realQuote));updQuotes()}
+function applyTick(sym,p,t,v){
+ if(!isFinite(p)||p<=0)return;const q=quotes[sym];if(q){q.p=p;q.live=true;q.tick=true}
+ if(cur.sym===sym&&cur.src==='live'&&cur.mk!=='crypto'){const B=cur.bars,L=B[B.length-1],b=bucket(t,st.tf);
+  if(b>L.t){const end=view.r>=B.length-1.5;B.push({t:b,o:p,h:p,l:p,c:p,v});if(end)view.r+=1}
+  else if(b===L.t){L.c=p;L.h=Math.max(L.h,p);L.l=Math.min(L.l,p);L.v+=v}
+  req()}
+ updQ()}
+let uqT=0;function updQ(){if(!uqT)uqT=setTimeout(()=>{uqT=0;updQuotes()},250)}
+const streaming=()=>cur.mk==='crypto'||(cur.mk==='tw'&&fwsOk)||(cur.mk==='us'&&finOk);
+async function refreshChart(){
+ if(cur.src!=='live'||streaming()||!cur.refresh)return;const sym=cur.sym,tf=st.tf,seq=loadSeq;
+ try{const nb=await cur.refresh();if(seq===loadSeq&&cur.sym===sym&&st.tf===tf&&nb.length){const end=view.r>=cur.bars.length-1.5,n0=cur.bars.length;merge(cur.bars,nb);if(end)view.r+=cur.bars.length-n0;req()}}catch(e){}}
+function srcLabel(){
+ if(cur.src==='csv')return'匯入資料';if(cur.src==='loading')return'載入中…';
+ if(cur.src!=='live')return'模擬行情・非真實價格';
+ if(cur.mk==='crypto')return'<span class=live>Binance 即時</span>';
+ if(cur.mk==='tw')return fwsOk?`<span class=live>${cur.via==='fugle'?'富果':'Yahoo＋富果'} 即時</span>`:`${cur.via==='fugle'?'富果':'Yahoo'}・每 20 秒更新`;
+ return finOk?'<span class=live>Finnhub 即時</span>':'Yahoo・每 20 秒更新'}
+
+/* ---------- loading ---------- */
+function syncLast(B,p){const L=B[B.length-1];L.c=p;L.h=Math.max(L.h,p,L.o);L.l=Math.min(L.l,p,L.o)}
+async function load(){
+ const seq=++loadSeq,s=symOf(st.sym),tf=st.tf;closeWS();sel=-1;draft=null;cross=null;showSel();
+ cur={bars:[],ms:TF[tf],src:'loading',sym:s.id,mk:s.m};ui();req();
+ let bars=null,via='',refresh=null,err=null;
+ try{
+  if(s.m==='crypto'&&live){bars=await liveBars(s,tf);via='binance'}
+  if(!bars&&s.m==='tw'&&cfg.fugle.trim()){try{bars=await fugleBars(s.id,tf);via='fugle';refresh=()=>fugleRecent(s.id,tf)}catch(e){err=e}}
+  if(!bars&&s.m!=='crypto'&&cfg.proxy.trim()){bars=await yahooBars(s,tf);via='yahoo';refresh=()=>yahooBars(s,tf,true)}
+ }catch(e){err=e}
+ if(seq!==loadSeq)return;
+ let src='live';
+ if(!bars){src='sim';initQuote(s);const k=s.id+'|'+tf;bars=cache[k]||(cache[k]=gen(s,tf,quotes[s.id].p));syncLast(bars,quotes[s.id].p);
+  if(err&&(cfg.fugle||cfg.finnhub||cfg.proxy))toast(`${s.id} 取不到真實資料（${err.message}），先顯示模擬行情`)}
+ else{const q=quotes[s.id],L=bars[bars.length-1];if(!q||!q.live)quotes[s.id]={p:L.c,prev:q&&q.live?q.prev:(bars.length>1?bars[bars.length-2].c:L.c),live:true}}
+ cur={bars,ms:TF[tf],src,sym:s.id,mk:s.m,via,refresh};resetView();
+ if(src==='live'&&via==='binance')openWS(s,tf);
+ ui();req()}
+function rollBar(p,v){const B=cur.bars,L=B[B.length-1],bt=bucket(Date.now(),st.tf);
+ if(bt>L.t){const end=view.r>=B.length-1.5;B.push({t:bt,o:L.c,h:Math.max(L.c,p),l:Math.min(L.c,p),c:p,v});if(end)view.r+=1}
+ else{L.c=p;L.h=Math.max(L.h,p);L.l=Math.min(L.l,p);L.v+=v}
+ req()}
+setInterval(()=>{
+ for(const s of st.watch){const q=quotes[s.id];if(!q||q.live)continue;q.p*=Math.exp(gauss(Math.random)*dvol(s)*Math.sqrt(1/86400)*3)}
+ if(cur.src==='sim'){const q=quotes[cur.sym];if(q)rollBar(q.p,Math.random()*40)}
+ updQuotes()},1000);
+setInterval(refreshChart,20000);
+setInterval(pollStocks,60000);
+
+/* ---------- UI ---------- */
+$('#tfs').innerHTML=Object.keys(TF).map(k=>`<button data-tf="${k}" aria-pressed="false">${TFL[k]}</button>`).join('');
+function ui(){const s=symOf(st.sym);
+ $('#symId').textContent=s.id;
+ $('#symName').innerHTML=`${esc(s.name)} · ${MK[s.m]} · ${cur.src==='csv'?'CSV':TFL[st.tf]} · ${srcLabel()}`;
+ $$('#tfs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tf===st.tf&&cur.src!=='csv')));
+ updQuotes()}
+function headQuote(){if(cur.src==='csv'&&cur.bars.length>1){const B=cur.bars,L=B[B.length-1],P=B[B.length-2]||L;return{p:L.c,prev:P.c}}return quotes[cur.sym]}
+function paint(el,q){const c=(q.p/q.prev-1)*100;el.className='pc '+(c>0?'up':c<0?'dn':'');el.textContent=(c>0?'+':'')+c.toFixed(2)+'%'}
+function updQuotes(){
+ const q=headQuote();if(q){const c=(q.p/q.prev-1)*100,col=c>0?UP():c<0?DN():'';$('#px').textContent=fmt(q.p);$('#px').style.color=col;const ch=$('#chg');ch.textContent=`${c>=0?'+':''}${fmt(q.p-q.prev)}  ${c>=0?'+':''}${c.toFixed(2)}%`;ch.style.color=col}
+ for(const li of $$('#list li[data-id]')){const q=quotes[li.dataset.id];if(!q)continue;li.querySelector('.lp').textContent=fmt(q.p);paint(li.querySelector('.pc'),q)}}
+let filt='all',editing=false;
+function renderWatch(){const L=st.watch.filter(s=>filt==='all'||s.m===filt);
+ $('#list').innerHTML=L.map(s=>`<li data-id="${esc(s.id)}"${s.id===st.sym?' class=cur':''}><button class=rw data-go="${esc(s.id)}"><span class=nm><b>${esc(s.id)}</b><small>${esc(s.name)} · ${MK[s.m]}</small></span><span class=lp></span><span class=pc></span></button>${editing?`<button class=rm data-rm="${esc(s.id)}" aria-label="移除 ${esc(s.id)}">×</button>`:''}</li>`).join('')||'<li class=empty>這個分類還沒有商品，可在下方加入。</li>';
+ updQuotes()}
+const watchEl=$('#watch'),scrim=$('#scrim');
+function openWatch(){if(innerWidth<900){watchEl.classList.add('open');scrim.hidden=false}}
+function closeWatch(){watchEl.classList.remove('open');scrim.hidden=true}
+$('#symBtn').onclick=openWatch;$('#wClose').onclick=closeWatch;scrim.onclick=closeWatch;
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;$$('#tabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderWatch()};
+$('#edit').onclick=e=>{editing=!editing;e.currentTarget.setAttribute('aria-pressed',String(editing));e.currentTarget.textContent=editing?'完成':'編輯';renderWatch()};
+$('#list').onclick=e=>{const r=e.target.closest('[data-rm]'),g=e.target.closest('[data-go]');
+ if(r){if(st.watch.length<=1){toast('至少保留一檔商品');return}st.watch=st.watch.filter(s=>s.id!==r.dataset.rm);if(st.sym===r.dataset.rm){st.sym=st.watch[0].id;load()}save();renderWatch();return}
+ if(g){st.sym=g.dataset.go;save();renderWatch();closeWatch();load()}};
+$('#add').onsubmit=e=>{e.preventDefault();const id=$('#addId').value.trim().toUpperCase(),m=$('#addM').value;
+ if(!/^[A-Z0-9._-]{1,20}$/.test(id)){toast('代號只能用英文、數字');return}
+ let s=st.watch.find(x=>x.id===id);
+ if(!s){s={id,name:id,m,b:+(5+hash(id)%495).toFixed(2)};st.watch.push(s);initQuote(s);if(live&&m==='crypto')pollLive();if(m==='tw')subF();if(m==='us')subN();if(m!=='crypto')realQuote(s).then(updQuotes)}
+ $('#addId').value='';st.sym=id;save();renderWatch();closeWatch();load()};
+$('#tfs').onclick=e=>{const b=e.target.closest('[data-tf]');if(!b)return;st.tf=b.dataset.tf;save();load()};
+
+/* indicators sheet */
+const indEl=$('#ind');
+$('#indBtn').onclick=()=>{$$('#ind [data-k]').forEach(c=>c.checked=!!st.ind[c.dataset.k]);$$('#ind [name=sub]').forEach(r=>r.checked=r.value===st.ind.sub);$('#upRed').checked=st.upRed;indEl.hidden=false;$('#indClose').focus()};
+const closeInd=()=>{indEl.hidden=true};
+$('#indClose').onclick=closeInd;indEl.onclick=e=>{if(e.target===indEl)closeInd()};
+indEl.onchange=e=>{const t=e.target;if(t.dataset.k)st.ind[t.dataset.k]=t.checked;else if(t.name==='sub')st.ind.sub=t.value;else if(t.id==='upRed'){st.upRed=t.checked;readColors()}save();updQuotes();req()};
+
+/* drawing tools */
+function setTool(t){tool=t&&t!==tool?t:null;draft=null;$$('.tool').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===tool)));cv.style.cursor=tool?'crosshair':'';if(tool)toast(tool==='h'?'點一下圖表放水平線':'點兩下（或拖曳）畫線');req()}
+$$('.tool').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+function addDraw(d){(st.draw[cur.sym]||(st.draw[cur.sym]=[])).push(d.t==='h'?{t:'h',a:d.a}:{t:d.t,a:d.a,b:d.b});draft=null;setTool(null);save();req()}
+function showSel(){$('#del').hidden=sel<0}
+$('#del').onclick=()=>{const L=st.draw[cur.sym];if(L&&sel>=0){L.splice(sel,1);sel=-1;showSel();save();req()}};
+$('#undo').onclick=()=>{if(draft){draft=null;req();return}const L=st.draw[cur.sym];if(L&&L.length){L.pop();sel=-1;showSel();save();req()}else toast('沒有可復原的線')};
+let clrT=0;$('#clr').onclick=e=>{const b=e.currentTarget,L=st.draw[cur.sym];if(!L||!L.length){toast('這檔沒有畫線');return}
+ if(!clrT){b.textContent='確定清除？';b.style.color='var(--acc)';clrT=setTimeout(()=>{clrT=0;b.textContent='清除';b.style.color=''},2500);return}
+ clearTimeout(clrT);clrT=0;b.textContent='清除';b.style.color='';st.draw[cur.sym]=[];sel=-1;showSel();save();req()};
+
+/* CSV import */
+function pt(s){if(/^\d{10}$/.test(s))return +s*1e3;if(/^\d{13}$/.test(s))return +s;
+ const m=s.match(/^(\d{3,4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+ if(m){let y=+m[1];if(y<1911)y+=1911;return new Date(y,m[2]-1,+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0)).getTime()}
+ const c=s.match(/^(\d{4})(\d{2})(\d{2})$/);if(c)return new Date(+c[1],c[2]-1,+c[3]).getTime();return NaN}
+$('#csv').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ const txt=await f.text(),rows=[];
+ for(const line of txt.split(/\r?\n/)){const c=line.split(/[,;\t]/).map(x=>x.trim().replace(/^"|"$/g,'').replace(/,/g,''));if(c.length<5)continue;
+  const t=pt(c[0]),o=+c[1],h=+c[2],l=+c[3],cl=+c[4],v=+(c[5]||0);if(!isFinite(t)||![o,h,l,cl].every(isFinite))continue;
+  rows.push({t,o,h:Math.max(h,o,cl),l:Math.min(l,o,cl),c:cl,v:isFinite(v)?v:0})}
+ if(rows.length<2){toast('讀不到資料：每列需要 日期,開,高,低,收,量');return}
+ rows.sort((a,b)=>a.t-b.t);const ds=rows.slice(1).map((r,i)=>r.t-rows[i].t).filter(d=>d>0).sort((a,b)=>a-b);
+ ++loadSeq;closeWS();cur={bars:rows,ms:ds[ds.length>>1]||864e5,src:'csv',sym:st.sym};sel=-1;draft=null;cross=null;showSel();resetView();ui();req();
+ toast(`已匯入 ${rows.length} 根 K 線，點週期可回到原資料`)};
+
+let toastT=0;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2400)}
+
+/* settings */
+const setEl=$('#set');
+$('#setBtn').onclick=()=>{$('#kFugle').value=cfg.fugle;$('#kFinn').value=cfg.finnhub;$('#kProxy').value=cfg.proxy;$('#testOut').innerHTML='';setEl.hidden=false};
+const closeSet=()=>{setEl.hidden=true};
+setEl.onclick=e=>{if(e.target===setEl)closeSet()};
+const formCfg=()=>({fugle:$('#kFugle').value.trim(),finnhub:$('#kFinn').value.trim(),proxy:$('#kProxy').value.trim()});
+$('#setSave').onclick=()=>{cfg=formCfg();saveCfg();for(const k in noDirect)delete noDirect[k];closeSet();startStocks();load();toast('已儲存，重新連線中')};
+$('#copyW').onclick=async()=>{try{await navigator.clipboard.writeText($('#wcode').textContent);toast('已複製')}catch(e){const r=document.createRange();r.selectNodeContents($('#wcode'));const sl=getSelection();sl.removeAllRanges();sl.addRange(r);toast('已選取，請按複製')}};
+function wsTest(url,first,ok){return new Promise((res,rej)=>{let w;try{w=new WebSocket(url)}catch(e){rej(new Error('無法建立連線'));return}
+ const t=setTimeout(()=>{try{w.close()}catch(e){}rej(new Error('逾時'))},8000);
+ w.onopen=()=>{if(first)w.send(first);else{clearTimeout(t);w.close();res('已連線')}};
+ w.onmessage=ev=>{let m={};try{m=JSON.parse(ev.data)}catch(e){}const r=ok(m);if(r){clearTimeout(t);w.close();r===true?res('驗證成功'):rej(new Error(r))}};
+ w.onerror=()=>{clearTimeout(t);rej(new Error('連不上'))}})}
+$('#testBtn').onclick=async()=>{
+ const old=cfg;cfg=formCfg();for(const k in noDirect)delete noDirect[k];
+ const out=$('#testOut'),rows=[];const put=()=>{out.innerHTML=rows.map(r=>`<li class="${r[1]===true?'ok':r[1]===false?'bad':''}">${esc(r[0])}：${esc(r[2])}</li>`).join('')};
+ const t=async(name,fn)=>{const r=[name,null,'測試中…'];rows.push(r);put();try{r[2]=await fn();r[1]=true}catch(e){r[1]=false;r[2]=(e&&e.message)||'失敗'}put()};
+ await Promise.all([
+  t('加密貨幣 Binance',async()=>{if(live||await probe())return'可連線';throw new Error('連不上（在 Claude 預覽中屬正常）')}),
+  t('中轉服務',async()=>{if(!cfg.proxy)throw new Error('未設定');const r=await yahoo('AAPL','1d','5d');return'可用，AAPL '+fmt(r.bars[r.bars.length-1].c)}),
+  t('富果 行情',async()=>{if(!cfg.fugle)throw new Error('未填金鑰');const j=await fugle('/intraday/quote/2330');return'可用，台積電 '+fmt(+(j.lastPrice||j.closePrice||j.previousClose))}),
+  t('富果 即時串流',async()=>{if(!cfg.fugle)throw new Error('未填金鑰');return wsTest(FUGLE.replace('https','wss')+'/streaming',JSON.stringify({event:'auth',data:{apikey:cfg.fugle}}),m=>m.event==='authenticated'?true:m.event==='error'?((m.data&&m.data.message)||'金鑰驗證失敗'):null)}),
+  t('Finnhub',async()=>{if(!cfg.finnhub)throw new Error('未填金鑰');const q=`/api/v1/quote?symbol=AAPL&token=${encodeURIComponent(cfg.finnhub)}`,j=await get('https://finnhub.io'+q,'/finnhub'+q);if(!+j.c)throw new Error('沒有報價，請檢查金鑰');return'可用，AAPL '+fmt(+j.c)})]);
+ cfg=old};
+
+/* ---------- gestures ---------- */
+const pts=new Map();let g=null,pinch=null,lastTap=0;
+const loc=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+cv.addEventListener('pointerdown',e=>{
+ if(!geo)return;const p=loc(e);pts.set(e.pointerId,p);try{cv.setPointerCapture(e.pointerId)}catch(_){}
+ if(pts.size===2){if(g)clearTimeout(g.lp);g=null;if(draft&&draft.st===1)draft=null;const[a,b]=[...pts.values()],cx=(a.x+b.x)/2;pinch={d0:Math.hypot(a.x-b.x,a.y-b.y)||1,n0:view.n,ic:view.r+.5-(geo.pw-cx)/geo.bw};return}
+ if(pts.size>2)return;
+ if(tool&&p.y<geo.mH&&p.x<geo.pw){const q=ptAt(p.x,p.y);if(tool==='h'){addDraw({t:'h',a:q});return}
+  if(draft&&draft.st===2){draft.b=q;draft.st=3}else draft={t:tool,a:q,b:null,st:1,x0:p.x,y0:p.y};req();return}
+ g={x0:p.x,y0:p.y,r0:view.r,moved:false,cross:false,mouse:e.pointerType==='mouse',lp:0};
+ if(!g.mouse){const gg=g;g.lp=setTimeout(()=>{if(g===gg&&!gg.moved){gg.cross=true;cross=p;req()}},350)}});
+cv.addEventListener('pointermove',e=>{
+ if(!geo)return;const p=loc(e);if(pts.has(e.pointerId))pts.set(e.pointerId,p);
+ if(pinch&&pts.size>=2){const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y)||1,cx=(a.x+b.x)/2;view.n=pinch.n0*pinch.d0/d;clampN();view.r=pinch.ic-.5+(geo.pw-cx)/(geo.pw/view.n);req();return}
+ if(draft){if(draft.st===1&&pts.has(e.pointerId)){if(Math.hypot(p.x-draft.x0,p.y-draft.y0)>6)draft.drag=true;if(draft.drag)draft.b=ptAt(p.x,p.y);req()}
+  else if(draft.st===3||(draft.st===2&&e.pointerType==='mouse')){draft.b=ptAt(p.x,p.y);req()}return}
+ if(g){if(g.cross){cross=p;req();return}
+  if(!g.moved&&Math.hypot(p.x-g.x0,p.y-g.y0)>5){g.moved=true;clearTimeout(g.lp);if(!g.mouse)cross=null}
+  if(g.moved){view.r=g.r0+(g.x0-p.x)/geo.bw;if(g.mouse)cross=p;req()}return}
+ if(e.pointerType==='mouse'){cross=p;req()}});
+function endP(e){
+ const p=loc(e);pts.delete(e.pointerId);
+ if(pinch){if(pts.size<2)pinch=null;g=null;return}
+ if(draft){if(draft.st===1){if(draft.drag&&draft.b)addDraw(draft);else{draft.st=2;draft.b=null}}else if(draft.st===3)addDraw(draft);req();return}
+ if(!g)return;clearTimeout(g.lp);const was=g;g=null;
+ if(!was.moved&&!was.cross&&geo){
+  const now=Date.now();if(now-lastTap<300){lastTap=0;cross=null;resetView();req();return}lastTap=now;
+  const k=hit(p.x,p.y);if(k!==sel){sel=k;showSel()}else if(!was.mouse)cross=null;req()}}
+cv.addEventListener('pointerup',endP);cv.addEventListener('pointercancel',endP);
+cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&!g&&!pts.size){cross=null;req()}});
+cv.addEventListener('wheel',e=>{e.preventDefault();if(!geo)return;const p=loc(e),ic=view.r+.5-(geo.pw-p.x)/geo.bw;view.n*=Math.exp(e.deltaY*.0015);clampN();view.r=ic-.5+(geo.pw-p.x)/(geo.pw/view.n);req()},{passive:false});
+addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select'))return;
+ if(e.key==='Escape'){if(!setEl.hidden)closeSet();else if(!indEl.hidden)closeInd();else if(watchEl.classList.contains('open'))closeWatch();else{setTool(null);sel=-1;showSel();req()}}
+ else if((e.key==='Delete'||e.key==='Backspace')&&sel>=0)$('#del').click();
+ else if(e.key==='ArrowLeft'){view.r-=view.n*.1;req()}else if(e.key==='ArrowRight'){view.r+=view.n*.1;req()}
+ else if(e.key==='+'||e.key==='='){view.n*=.85;req()}else if(e.key==='-'){view.n/=.85;req()}});
+
+const ro=new ResizeObserver(req);ro.observe(chartEl);
+const mo=new MutationObserver(readColors);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readColors)}catch(e){}
+if(document.fonts)document.fonts.ready.then(req);
+
+function startStocks(){openFugle();openFinn();pollStocks()}
+readColors();renderWatch();
+probe().then(ok=>{if(ok){pollLive();setInterval(pollLive,15000)}load()});
+startStocks();
+}
+</script>
+</body>
+</html>
